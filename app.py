@@ -2788,6 +2788,67 @@ def _visit_report_preview_html(d):
     <footer>공시 기반의 내부 검토자료이며 실제 거래은행·차입금 잔액·퇴직연금 사업자를 확정하지 않습니다.</footer></article></body></html>"""
 
 
+def render_sales_management_link(result, external_meta=None):
+    """Transfer company facts only to the private sales Site, on explicit click."""
+    from urllib.parse import quote
+
+    company = result.get("company") or {}
+    name = company.get("법인명")
+    if not name:
+        return
+    external_meta = external_meta or {}
+    code = company.get("DART고유번호", "")
+    pension = result.get("pension") or {}
+    report = result.get("report") or {}
+    classification = pension.get("운영분류", "")
+    plans = {"DB형 운영": "DB", "DC형 운영": "DC", "DB+DC 혼합": "DB·DC"}
+    plan = plans.get(classification, "")
+    operation = "운용 중" if plan else ("미운용" if classification == "미운용 확인" else "")
+    employee_count, employee_source, _ = _pension_employee_effective(
+        code, external_meta.get("종업원수")
+    )
+    banks = result.get("banks") or []
+    bank_names = list(dict.fromkeys(b["은행"] for b in banks if b.get("은행")))
+    loans = [
+        f"{bank['은행']} {bank['금액표기']}"
+        for bank in banks
+        if bank.get("은행") and bank.get("금액표기") not in (None, "", "-", "미확인")
+        and re.search(r"차입|대출", str(bank.get("거래유형", "")))
+        and not re.search(r"담보|예금|보증", str(bank.get("거래유형", "")))
+    ]
+    institution_candidates = list(dict.fromkeys(
+        item["금융기관"] for item in pension.get("연금기관후보", [])
+        if item.get("금융기관")
+    ))
+    evidence = [classification, pension.get("판별신뢰"), pension.get("판정")]
+    if institution_candidates:
+        evidence.append("공시상 기관 후보: " + ", ".join(institution_candidates))
+    for group in (pension.get("운영근거"), pension.get("금액관련근거")):
+        if isinstance(group, dict):
+            for label, snippets in group.items():
+                if snippets:
+                    evidence.append(f"{label}: {str(snippets[0])[:135]}")
+    payload = {
+        "name": name, "code": code,
+        "address": company.get("주소", "") or external_meta.get("주소", ""),
+        "phone": company.get("전화번호", "") or external_meta.get("전화번호", ""),
+        "employees": employee_count,
+        "bank": ", ".join(bank_names)[:350],
+        "debt": " / ".join(dict.fromkeys(loans))[:350],
+        "operation": operation, "plan": plan,
+        "evidence": " · ".join(str(item) for item in evidence if item)[:950],
+        "basis": report.get("접수일", ""),
+        "dart": report.get("DART링크", ""),
+        "source": f"Corporate Finder · 인원 출처 {employee_source}" if employee_count is not None else "Corporate Finder",
+    }
+    encoded = quote(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), safe="")
+    st.link_button(
+        "퇴직연금 영업관리에서 열기",
+        "https://hanav-cheongju-pension.roaminggrant9.chatgpt.site/#finder=" + encoded,
+        help="현재 법인의 회사 정보를 영업관리 입력 화면으로 전달합니다. 저장은 영업관리에서 확인 후 진행합니다.",
+    )
+
+
 def render_visit_report_exports(result, widget_key, external_meta=None):
     """법인명·지역 검색 공통. 기존 상세 엑셀은 호출부에서 별도로 유지."""
     d=_visit_report_context(result,external_meta)
@@ -3963,6 +4024,7 @@ with name_tab:
                 for txt in generic[:10]:
                     st.write("• " + txt)
 
+        render_sales_management_link(result)
         render_visit_report_exports(result, 'single_visit')
 
         excel = make_excel([result])
@@ -4338,6 +4400,7 @@ with region_tab:
                     for txt in generic[:10]:
                         st.write("• " + txt)
 
+            render_sales_management_link(rr, external_meta=picked)
             render_visit_report_exports(rr, 'region_visit', external_meta=picked)
 
             st.download_button(
