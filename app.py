@@ -2788,8 +2788,46 @@ def _visit_report_preview_html(d):
     <footer>공시 기반의 내부 검토자료이며 실제 거래은행·차입금 잔액·퇴직연금 사업자를 확정하지 않습니다.</footer></article></body></html>"""
 
 
-def render_sales_management_link(result, external_meta=None):
-    """Transfer company facts only to the private sales Site, on explicit click."""
+def render_company_action_links(result, external_meta=None):
+    """Show disclosure and sales links together above the analysis details."""
+
+    links = []
+    report = result.get("report") or {}
+    dart_url = str(report.get("DART링크") or "")
+    if dart_url.startswith("https://dart.fss.or.kr/"):
+        links.append(
+            f'<a class="finder-dart-link" href="{html.escape(dart_url, quote=True)}" '
+            'target="_blank" rel="noopener noreferrer">DART 원문 열기</a>'
+        )
+
+    sales_url = _sales_management_url(result, external_meta)
+    if sales_url:
+        links.append(
+            f'<a class="finder-sales-link" href="{html.escape(sales_url, quote=True)}" '
+            'target="_blank" rel="noopener noreferrer">퇴직연금 영업관리에서 열기</a>'
+        )
+
+    if links:
+        st.markdown(
+            """
+            <style>
+            .finder-actions { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+            .finder-actions a { display:inline-flex; align-items:center; min-height:40px;
+                padding:8px 13px; border-radius:8px; border:1px solid #afd4c2;
+                font-size:0.875rem; text-decoration:none; }
+            .finder-actions .finder-dart-link { color:#173e35; background:#fff; }
+            .finder-actions .finder-sales-link { color:#fff; background:#08784b;
+                border-color:#08784b; font-weight:700; }
+            .finder-actions .finder-sales-link:hover { color:#fff; background:#05613c; }
+            .finder-actions a:focus-visible { outline:2px solid #183f36; outline-offset:3px; }
+            </style>
+            """ + '<div class="finder-actions">' + "".join(links) + "</div>",
+            unsafe_allow_html=True,
+        )
+
+
+def _sales_management_url(result, external_meta=None):
+    """Encode company facts for the private sales Site."""
     from urllib.parse import quote
 
     company = result.get("company") or {}
@@ -2842,11 +2880,7 @@ def render_sales_management_link(result, external_meta=None):
         "source": f"Corporate Finder · 인원 출처 {employee_source}" if employee_count is not None else "Corporate Finder",
     }
     encoded = quote(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), safe="")
-    st.link_button(
-        "퇴직연금 영업관리에서 열기",
-        "https://hanav-cheongju-pension.roaminggrant9.chatgpt.site/#finder=" + encoded,
-        help="현재 법인의 회사 정보를 영업관리 입력 화면으로 전달합니다. 저장은 영업관리에서 확인 후 진행합니다.",
-    )
+    return "https://hanav-cheongju-pension.roaminggrant9.chatgpt.site/#finder=" + encoded
 
 
 def render_visit_report_exports(result, widget_key, external_meta=None):
@@ -4004,9 +4038,9 @@ with name_tab:
 
         if r:
             st.write(f"**최근 감사보고서:** {r['보고서명']} · 접수일 {r['접수일']}")
-            st.link_button("DART 원문 열기", r["DART링크"])
         else:
             st.warning(result.get("error", "감사보고서를 찾지 못했습니다."))
+        render_company_action_links(result)
 
         banks = result.get("banks", [])
         if banks:
@@ -4024,7 +4058,6 @@ with name_tab:
                 for txt in generic[:10]:
                     st.write("• " + txt)
 
-        render_sales_management_link(result)
         render_visit_report_exports(result, 'single_visit')
 
         excel = make_excel([result])
@@ -4381,7 +4414,7 @@ with region_tab:
             st.write(f"**전화번호:** {c.get('전화번호') or (picked.get('전화번호') if picked else '') or '전화번호 미공개'}")
             if r:
                 st.write(f"**최근 감사보고서:** {r['보고서명']} · {r['접수일']}")
-                st.link_button("DART 원문 열기", r["DART링크"], key="region_dart_link")
+            render_company_action_links(rr, external_meta=picked)
             if rr.get("banks"):
                 render_bank_analysis(rr["banks"], "🏦 감사보고서에서 확인된 거래 금융기관")
             elif r:
@@ -4400,7 +4433,6 @@ with region_tab:
                     for txt in generic[:10]:
                         st.write("• " + txt)
 
-            render_sales_management_link(rr, external_meta=picked)
             render_visit_report_exports(rr, 'region_visit', external_meta=picked)
 
             st.download_button(
