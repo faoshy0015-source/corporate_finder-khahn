@@ -2901,7 +2901,7 @@ def _sales_management_url(result, external_meta=None):
         "source": f"Corporate Finder · 인원 출처 {employee_source}" if employee_count is not None else "Corporate Finder",
     }
     encoded = quote(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), safe="")
-    return "https://hanav-cheongju-pension.roaminggrant9.chatgpt.site/#finder=" + encoded
+    return "https://khdesk-corporate-sales.roaminggrant9.chatgpt.site/#finder=" + encoded
 
 
 def render_visit_report_exports(result, widget_key, external_meta=None):
