@@ -2804,7 +2804,7 @@ def render_company_action_links(result, external_meta=None):
     if sales_url:
         links.append(
             f'<a class="finder-sales-link" href="{html.escape(sales_url, quote=True)}" '
-            'target="_blank" rel="noopener noreferrer">퇴직연금 영업관리에서 열기</a>'
+            'target="_blank" rel="noopener noreferrer">KH Desk 법인 영업관리에서 열기</a>'
         )
 
     if links:
