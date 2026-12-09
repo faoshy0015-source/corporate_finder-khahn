@@ -2826,6 +2826,27 @@ def render_company_action_links(result, external_meta=None):
         )
 
 
+def render_saved_company_sales_link(company):
+    """Open sales entry from local records, without a DART or Supabase request."""
+    code = str(company.get("DART고유번호") or "").strip()
+    cached, _ = get_saved_company_analysis(code) if re.fullmatch(r"\d{8}", code) else (None, "")
+    result = dict(cached or {})
+    if not result.get("report") or result.get("error"):
+        result = {}
+    facts = dict(result.get("company") or {})
+    for key in ("법인명", "DART고유번호", "주소", "전화번호"):
+        value = str(company.get(key) or "").strip()
+        if value and value.lower() not in {"-", "nan", "none", "미확인"}:
+            facts[key] = value
+    result["company"] = facts
+
+    render_company_action_links(result, external_meta=company)
+    if result.get("report"):
+        st.caption("저장된 공시 분석으로 영업관리를 열 수 있습니다.")
+    else:
+        st.caption("DART 연결 없이 회사 기본정보로 영업관리를 열고 접촉 내역을 입력할 수 있습니다.")
+
+
 def _sales_management_url(result, external_meta=None):
     """Encode company facts for the private sales Site."""
     from urllib.parse import quote
@@ -3970,6 +3991,12 @@ with name_tab:
             selected = options[labels.index(selected_label)]
 
             info = get_saved_company_profile(selected["corp_code"])
+            render_saved_company_sales_link({
+                "법인명": selected["corp_name"],
+                "DART고유번호": selected["corp_code"],
+                "주소": (info or {}).get("adres"),
+                "전화번호": (info or {}).get("phn_no"),
+            })
             if info is None and dart_enabled:
                 try:
                     preview_cache = st.session_state.setdefault('_corp_profile_preview', {})
@@ -4016,7 +4043,7 @@ with name_tab:
                                 _pension_employee_log(selected_corp['corp_code'],'조회 오류',type(_err).__name__)
                                 st.caption(f'직원 수 추가 조회 불가 ({type(_err).__name__}), 감사보고서 분석은 정상 표시됩니다.')
                 except Exception as e:
-                    st.error(f"분석 중 오류: {e}")
+                    st.warning(f"감사보고서 분석을 완료하지 못했습니다. 위 영업관리 버튼에서 접촉 내역을 입력할 수 있습니다. ({e})")
 
     result = st.session_state.get("single_result")
     if result:
@@ -4335,6 +4362,11 @@ with region_tab:
             else:
                 candidate_rows = dart_match_for_name(corp_df, picked.get("법인명", ""))
 
+            sales_company = dict(picked)
+            if not direct_code and len(candidate_rows) == 1:
+                sales_company["DART고유번호"] = candidate_rows[0]["corp_code"]
+            render_saved_company_sales_link(sales_company)
+
             if not candidate_rows:
                 st.warning("DART에서 같은 이름의 공시대상 법인을 찾지 못했습니다. 외부 목록의 모든 회사가 DART 공시대상인 것은 아닙니다.")
             else:
@@ -4375,7 +4407,7 @@ with region_tab:
                                 except Exception as _err:
                                     st.caption(f'직원 수 추가 조회 불가 ({type(_err).__name__}), 감사보고서 분석은 정상 표시됩니다.')
                     except Exception as e:
-                        st.error(f"분석 중 오류: {e}")
+                        st.warning(f"감사보고서 분석을 완료하지 못했습니다. 위 영업관리 버튼에서 접촉 내역을 입력할 수 있습니다. ({e})")
                 if _rg_diagnose:
                     with st.spinner("DART 국문·영문 공시목록 연결을 각각 확인 중입니다..."):
                         _rg_checks = check_dart_connection(api_key, selected_corp["corp_code"])
